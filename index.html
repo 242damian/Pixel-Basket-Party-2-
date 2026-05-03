@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Pixel Basket Party: REMASTERED DX</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+font-family:Arial,Helvetica,sans-serif;
+overflow:hidden;
+background:#070707;
+color:#fff;
+}
+#wrap{
+width:100vw;
+height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+background:
+radial-gradient(circle at top,#222,#090909 55%);
+}
+h1{
+font-size:30px;
+color:#ffd54a;
+margin-bottom:8px;
+text-shadow:0 0 15px #ff9800;
+letter-spacing:2px;
+}
+#topbar{
+display:flex;
+gap:16px;
+font-weight:bold;
+margin-bottom:10px;
+flex-wrap:wrap;
+justify-content:center;
+}
+.panel{
+background:rgba(255,255,255,.06);
+padding:8px 12px;
+border-radius:12px;
+}
+canvas{
+width:min(95vw,980px);
+height:auto;
+border:4px solid #ffd54a;
+border-radius:20px;
+box-shadow:0 0 30px rgba(255,213,74,.3);
+background:linear-gradient(#64b5f6,#90caf9 58%,#43a047 58%);
+}
+#msg{
+height:26px;
+margin-top:10px;
+font-weight:bold;
+color:#ffd54a;
+}
+#buttons{
+margin-top:10px;
+display:flex;
+gap:10px;
+flex-wrap:wrap;
+justify-content:center;
+}
+button{
+padding:10px 18px;
+border:none;
+border-radius:12px;
+font-weight:bold;
+cursor:pointer;
+background:#ffd54a;
+}
+button:hover{transform:scale(1.05)}
+</style>
+</head>
+<body>
+<div id="wrap">
+
+<h1>🏀 PIXEL BASKET PARTY DX</h1>
+
+<div id="topbar">
+<div class="panel">Score: <span id="score">0</span></div>
+<div class="panel">Best: <span id="best">0</span></div>
+<div class="panel">Coins: <span id="coins">0</span></div>
+<div class="panel">Combo: <span id="combo">0</span></div>
+</div>
+
+<canvas id="game" width="960" height="540"></canvas>
+
+<div id="msg"></div>
+
+<div id="buttons">
+<button onclick="restart()">Reiniciar</button>
+<button onclick="buySkin()">Comprar Skin (25)</button>
+</div>
+
+</div>
+
+<script>
+const c=document.getElementById("game");
+const ctx=c.getContext("2d");
+
+const scoreTxt=score;
+const bestTxt=best;
+const coinsTxt=coins;
+const comboTxt=combo;
+const msg=document.getElementById("msg");
+
+let bestScore=+localStorage.getItem("pb_best2")||0;
+let coinsBank=+localStorage.getItem("pb_coins")||0;
+let skinOwned=+localStorage.getItem("pb_skin")||0;
+
+bestTxt.textContent=bestScore;
+coinsTxt.textContent=coinsBank;
+
+let scoreVal=0;
+let comboVal=0;
+let charging=false;
+let power=0;
+let fireMode=false;
+let shake=0;
+
+let ball={
+x:130,y:430,r:15,
+vx:0,vy:0,
+flying:false
+};
+
+let hoop={
+x:680,y:190,w:90,h:12,
+dir:1,speed:2.8
+};
+
+let stars=[];
+let particles=[];
+
+for(let i=0;i<40;i++){
+stars.push({
+x:Math.random()*960,
+y:Math.random()*220,
+s:Math.random()*2+1
+});
+}
+
+function restart(){
+scoreVal=0;
+comboVal=0;
+fireMode=false;
+ball={x:130,y:430,r:15,vx:0,vy:0,flying:false};
+hoop.speed=2.8;
+msg.textContent="🔥 Nueva partida";
+hud();
+}
+
+function hud(){
+scoreTxt.textContent=scoreVal;
+comboTxt.textContent=comboVal;
+coinsTxt.textContent=coinsBank;
+
+if(scoreVal>bestScore){
+bestScore=scoreVal;
+localStorage.setItem("pb_best2",bestScore);
+bestTxt.textContent=bestScore;
+}
+}
+
+function saveCoins(){
+localStorage.setItem("pb_coins",coinsBank);
+}
+
+function buySkin(){
+if(skinOwned)return msg.textContent="😎 Ya tienes skin";
+if(coinsBank<25)return msg.textContent="💰 Faltan monedas";
+coinsBank-=25;
+skinOwned=1;
+localStorage.setItem("pb_skin",1);
+saveCoins();
+hud();
+msg.textContent="✨ Skin desbloqueada";
+}
+
+function burst(x,y,color,n=25){
+for(let i=0;i<n;i++){
+particles.push({
+x,y,
+vx:(Math.random()-0.5)*8,
+vy:(Math.random()-0.5)*8,
+life:35,
+color
+});
+}
+}
+
+function drawBg(){
+ctx.fillStyle="#64b5f6";
+ctx.fillRect(0,0,960,540);
+
+stars.forEach(s=>{
+ctx.fillStyle="rgba(255,255,255,.6)";
+ctx.fillRect(s.x,s.y,s.s,s.s);
+});
+
+ctx.fillStyle="#43a047";
+ctx.fillRect(0,330,960,210);
+
+ctx.strokeStyle="rgba(255,255,255,.25)";
+ctx.lineWidth=3;
+ctx.beginPath();
+ctx.arc(260,430,80,0,Math.PI*2);
+ctx.stroke();
+}
+
+function drawPlayer(){
+ctx.fillStyle=skinOwned?"#ab47bc":"#ffca28";
+ctx.fillRect(85,385,54,54);
+
+ctx.fillStyle="#000";
+ctx.fillRect(98,400,8,8);
+ctx.fillRect(116,400,8,8);
+
+if(fireMode){
+ctx.fillStyle="orange";
+ctx.fillRect(80,372,8,10);
+ctx.fillRect(135,372,8,10);
+}
+}
+
+function drawBall(){
+ctx.beginPath();
+ctx.fillStyle=fireMode?"#ff1744":"#ff6f00";
+ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+ctx.fill();
+ctx.strokeStyle="#000";
+ctx.stroke();
+}
+
+function drawHoop(){
+ctx.fillStyle="#444";
+ctx.fillRect(hoop.x+68,hoop.y-70,12,180);
+
+ctx.fillStyle="#fff";
+ctx.fillRect(hoop.x+40,hoop.y-55,45,40);
+
+ctx.fillStyle="#ff3d00";
+ctx.fillRect(hoop.x,hoop.y,90,10);
+}
+
+function drawBar(){
+if(!charging)return;
+
+ctx.fillStyle="rgba(0,0,0,.4)";
+ctx.fillRect(300,28,320,24);
+
+ctx.fillStyle=power>70?"#ff5252":"#ffd54a";
+ctx.fillRect(300,28,power*3.2,24);
+}
+
+function update(){
+hoop.x+=hoop.speed*hoop.dir;
+
+if(hoop.x>760||hoop.x<560)hoop.dir*=-1;
+
+if(charging){
+power+=1.5;
+if(power>100)power=100;
+}
+
+if(ball.flying){
+ball.x+=ball.vx;
+ball.y+=ball.vy;
+ball.vy+=0.26;
+
+if(ball.y>540)miss();
+
+if(
+ball.vy>0 &&
+ball.x>hoop.x &&
+ball.x<hoop.x+90 &&
+ball.y>hoop.y &&
+ball.y<hoop.y+14
+){
+scorePoint();
+}
+}else{
+ball.x=145;
+ball.y=410;
+}
+
+particles.forEach(p=>{
+p.x+=p.vx;
+p.y+=p.vy;
+p.life--;
+});
+
+particles=particles.filter(p=>p.life>0);
+
+if(shake>0)shake*=0.85;
+}
+
+function scorePoint(){
+ball.flying=false;
+
+scoreVal++;
+comboVal++;
+coinsBank++;
+
+if(comboVal>=3){
+scoreVal++;
+fireMode=true;
+msg.textContent="🔥 COMBO x"+comboVal;
+burst(ball.x,ball.y,"orange",30);
+}else{
+msg.textContent="🏀 ¡Canasta!";
+burst(ball.x,ball.y,"#ffd54a",22);
+}
+
+if(power>90){
+scoreVal++;
+msg.textContent="⚡ PERFECT SHOT +1";
+}
+
+hoop.speed+=0.18;
+shake=12;
+
+saveCoins();
+hud();
+}
+
+function miss(){
+ball.flying=false;
+comboVal=0;
+fireMode=false;
+msg.textContent="❌ Fallaste";
+burst(ball.x,ball.y,"#ff5252",18);
+hud();
+}
+
+function render(){
+ctx.save();
+
+if(shake>1){
+ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
+}
+
+ctx.clearRect(0,0,960,540);
+
+drawBg();
+drawPlayer();
+drawHoop();
+drawBall();
+drawBar();
+
+particles.forEach(p=>{
+ctx.fillStyle=p.color;
+ctx.fillRect(p.x,p.y,4,4);
+});
+
+ctx.restore();
+}
+
+function loop(){
+update();
+render();
+requestAnimationFrame(loop);
+}
+
+function shoot(){
+if(ball.flying)return;
+
+charging=false;
+
+let p=power/100;
+
+ball.flying=true;
+ball.vx=8+(p*8);
+ball.vy=-10-(p*10);
+
+power=0;
+}
+
+c.addEventListener("mousedown",()=>{
+if(ball.flying)return;
+charging=true;
+});
+
+window.addEventListener("mouseup",()=>{
+if(charging)shoot();
+});
+
+c.addEventListener("touchstart",(e)=>{
+e.preventDefault();
+if(ball.flying)return;
+charging=true;
+},{passive:false});
+
+window.addEventListener("touchend",()=>{
+if(charging)shoot();
+});
+
+restart();
+loop();
+</script>
+</body>
+</html>
